@@ -8,9 +8,10 @@ module.exports = route(async ({ body }) => {
   const [o, a, od, ad] = from === 'TON' ? [PTON, cxy, 9, dec] : [cxy, PTON, dec, 9];
   const u = new URL('/v1/swap/simulate', process.env.STONFI_API || 'https://api.ston.fi');
   u.searchParams.set('offer_address', o); u.searchParams.set('ask_address', a);
-  u.searchParams.set('offer_units', BigInt(Math.round(amt * 10 ** od)).toString()); u.searchParams.set('slippage_tolerance', '0.01');
-  const r = await fetch(u, { method: 'POST' }); if (!r.ok) throw new Error('MARKET_UNAVAILABLE');
-  const j = await r.json(), out = Number(j.ask_units) / 10 ** ad; if (!(out > 0)) throw new Error('MARKET_UNAVAILABLE');
+  u.searchParams.set('units', BigInt(Math.round(amt * 10 ** od)).toString()); u.searchParams.set('slippage_tolerance', '0.01'); u.searchParams.set('dex_v2', 'true'); // new pools live on STON.fi DEX v2
+  const r = await fetch(u, { method: 'POST' });
+  if (!r.ok) { console.error('STON.fi simulate failed:', r.status, (await r.text()).slice(0, 400), '| offer', o, '| ask', a); throw new Error('MARKET_UNAVAILABLE'); }
+  const j = await r.json(), out = Number(j.ask_units) / 10 ** ad; if (!(out > 0)) { console.error('STON.fi returned no amount:', JSON.stringify(j).slice(0, 400)); throw new Error('MARKET_UNAVAILABLE'); }
   return { from, amount: amt, out, min: Number(j.min_ask_units) / 10 ** ad, impact: Number(j.price_impact || 0), fee: Number(j.fee_units || 0) / 10 ** ad,
     price: from === 'TON' ? amt / out : out / amt, // TON per 1 CIXC
     link: `https://app.ston.fi/swap?chartVisible=false&ft=${from === 'TON' ? 'GRAM' : cxy}&tt=${from === 'TON' ? cxy : 'GRAM'}&fa=${amt}` };
